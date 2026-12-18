@@ -1,0 +1,10 @@
+# downloaded inputs and generated outputs (rebuilt by the pipeline)
+data/
+out/
+*.duckdb
+*.duckdb.wal
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

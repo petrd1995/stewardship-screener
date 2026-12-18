@@ -5,15 +5,12 @@ is the weighted average of the pillar scores. A sector cap keeps the top list di
 weight-free Pareto check marks companies no other company beats on all three pillars.
 Reads tables `metrics` and `flags`, writes table `ranking` and out_ranking.csv. Settings: config.yaml → ranking.
 """
-from pathlib import Path
-
 import duckdb
 import numpy as np
 import pandas as pd
-import yaml
 
-ROOT = Path(__file__).parent
-CFG = yaml.safe_load(open(ROOT / "config.yaml"))
+from common import CFG, DB_PATH, OUT_DIR
+
 R = CFG["ranking"]
 
 
@@ -59,7 +56,8 @@ def pareto_front(scores):
 
 
 def main():
-    con = duckdb.connect(str(ROOT / "screener.duckdb"))
+    OUT_DIR.mkdir(exist_ok=True)
+    con = duckdb.connect(str(DB_PATH))
     met = con.execute("SELECT * FROM metrics").df().set_index("ticker")
     flags = con.execute("SELECT * FROM flags").df()
     el = eligibility(flags)
@@ -85,7 +83,7 @@ def main():
     out["pareto"] = out["pareto"].fillna(False).astype(bool)
     out["config_version"] = CFG["version"]
     con.execute("CREATE OR REPLACE TABLE ranking AS SELECT * FROM out")
-    out.sort_values("rank").to_csv(ROOT / "out_ranking.csv", index=False)
+    out.sort_values("rank").to_csv(OUT_DIR / "out_ranking.csv", index=False)
 
     cols = ["rank", "ticker", "name", "sector", "score", "economics", "capital_allocation", "accounting", "amber", "pareto", "cycle_peak"]
     print(f"eligible and scored: {int(df.rankable.sum())} of {len(df)}; Pareto front: {int(r.pareto.sum())}")

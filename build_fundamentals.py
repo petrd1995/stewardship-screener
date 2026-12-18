@@ -7,14 +7,12 @@ plus `field_sources` (which XBRL tag supplied each value) for auditing.
 import json
 import zipfile
 from datetime import date
-from pathlib import Path
 
 import duckdb
 import pandas as pd
-import yaml
 
-ROOT = Path(__file__).parent
-CFG = yaml.safe_load(open(ROOT / "config.yaml"))
+from common import CFG, DATA_DIR, DB_PATH
+
 ANNUAL_FORMS = {"10-K", "10-K/A", "10-KT", "10-KT/A"}
 
 # Field -> ordered list of us-gaap tags (first tag with a value for that period wins).
@@ -198,11 +196,11 @@ def company_rows(d):
 
 
 def main():
-    uni = pd.read_csv(ROOT / "data" / "constituents.csv")
+    uni = pd.read_csv(DATA_DIR / "constituents.csv")
     uni = uni.rename(columns={"Symbol": "ticker", "Security": "name", "GICS Sector": "sector",
                               "GICS Sub-Industry": "sub_industry", "CIK": "cik"})
     uni = uni.drop_duplicates("cik")          # dual share classes (GOOGL/GOOG etc.) -> one company
-    z = zipfile.ZipFile(ROOT / "data" / "companyfacts.zip")
+    z = zipfile.ZipFile(DATA_DIR / "companyfacts.zip")
     have = set(z.namelist())
     all_rows, all_src, missing = [], [], []
     for r in uni.itertuples():
@@ -219,7 +217,7 @@ def main():
         all_src += src
     f = pd.DataFrame(all_rows)
     s = pd.DataFrame(all_src)
-    con = duckdb.connect(str(ROOT / "screener.duckdb"))
+    con = duckdb.connect(str(DB_PATH))
     con.execute("CREATE OR REPLACE TABLE universe AS SELECT ticker, name, sector, sub_industry, cik FROM uni")
     con.execute("CREATE OR REPLACE TABLE fundamentals AS SELECT * FROM f")
     con.execute("CREATE OR REPLACE TABLE field_sources AS SELECT * FROM s")

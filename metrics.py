@@ -2,15 +2,12 @@
 `metrics` (one row per company, latest fiscal year) and `flags` (one row per company x metric).
 All thresholds come from config.yaml.
 """
-from pathlib import Path
-
 import duckdb
 import numpy as np
 import pandas as pd
-import yaml
 
-ROOT = Path(__file__).parent
-CFG = yaml.safe_load(open(ROOT / "config.yaml"))
+from common import CFG, DB_PATH, OUT_DIR
+
 M = CFG["metrics"]
 
 ZERO_FILL = ["st_investments", "lt_investments", "short_borrowings", "st_debt", "lt_debt", "inventory",
@@ -282,7 +279,8 @@ def flags(met):
 
 
 def main():
-    con = duckdb.connect(str(ROOT / "screener.duckdb"))
+    OUT_DIR.mkdir(exist_ok=True)
+    con = duckdb.connect(str(DB_PATH))
     excl = CFG["universe"]["excluded_sectors"]
     f = con.execute("SELECT f.*, u.sector, u.name FROM fundamentals f JOIN universe u USING (ticker)").df()
     f = f[~f.sector.isin(excl)].sort_values(["ticker", "fy_end"])
@@ -298,8 +296,8 @@ def main():
     fl["config_version"] = CFG["version"]
     con.execute("CREATE OR REPLACE TABLE metrics AS SELECT * FROM met")
     con.execute("CREATE OR REPLACE TABLE flags AS SELECT * FROM fl")
-    met.to_csv(ROOT / "out_metrics.csv", index=False)
-    fl.to_csv(ROOT / "out_flags.csv", index=False)
+    met.to_csv(OUT_DIR / "out_metrics.csv", index=False)
+    fl.to_csv(OUT_DIR / "out_flags.csv", index=False)
     s = fl.pivot_table(index="metric", columns="status", values="ticker", aggfunc="count", fill_value=0)
     print(f"companies: {len(met)}")
     print(s.to_string())
