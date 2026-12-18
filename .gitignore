@@ -1,6 +1,6 @@
 # downloaded inputs and generated outputs (rebuilt by the pipeline)
-data/
-out/
+/data
+/out
 *.duckdb
 *.duckdb.wal
 # python
