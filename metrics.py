@@ -50,6 +50,9 @@ def derive(g):
     # negative/zero invested capital with positive NOPAT = extremely capital-light: treat as the cap
     g.loc[(avg_ic <= 0) & (g["nopat"] > 0), "roic"] = hi_c
     g["avg_assets"] = (g["total_assets"] + g["total_assets"].shift(1)) / 2
+    # capitalizing development/software moves spending from operating to investing cash flow, so
+    # raw CFO flatters companies that capitalize; cash conversion and accruals use the adjusted CFO
+    g["adj_cfo"] = g["cfo"] - g["cap_software"]
     g["fcf"] = g["cfo"] - g["capex"]
     g["owner_fcf"] = g["cfo"] - g["capex"] - g["cap_software"] - g["sbc"].fillna(0)
     g["ofps"] = safe_div(g["owner_fcf"], g["shares_diluted"])
@@ -136,11 +139,11 @@ def company_metrics(g):
     # cash conversion
     w = M["cash_conversion"]["window"]
     ni = window(g["net_income"], w).sum()
-    adj_cfo = (window(g["cfo"], w) - window(g["cap_software"], w)).sum()
+    adj_cfo = window(g["adj_cfo"], w).sum()
     out["cash_conversion_5y"] = adj_cfo / ni if ni > 0 and len(g) >= w else np.nan
-    # accruals
+    # accruals (v1.5): (NI - (CFO - capitalized dev/software)) / average total assets
     w = M["accruals"]["window"]
-    acc = safe_div(g["net_income"] - g["cfo"], g["avg_assets"])
+    acc = safe_div(g["net_income"] - g["adj_cfo"], g["avg_assets"])
     out["accruals_3y"] = pd.Series(acc).iloc[-w:].mean() if len(g) > w else np.nan
     # working capital gaps
     n, gap = M["working_capital"]["consecutive_years"], M["working_capital"]["gap_pp"]
@@ -263,7 +266,7 @@ def flags(met):
             f">= {rd['amber_if_events_at_least']} events OR one cut > {rd['amber_if_single_cut_above']:.0%}")
         add("accounting", "Cash conversion 5y", m.cash_conversion_5y, m.cash_conversion_5y < M["cash_conversion"]["amber_if_below"],
             f"< {M['cash_conversion']['amber_if_below']}")
-        add("accounting", "Accruals 3y (NI-CFO)/assets", m.accruals_3y, sp["accruals_3y"] > M["accruals"]["amber_if_sector_pct_above"],
+        add("accounting", "Accruals 3y (NI-adj. CFO)/assets", m.accruals_3y, sp["accruals_3y"] > M["accruals"]["amber_if_sector_pct_above"],
             "top 10% in sector", sp["accruals_3y"])
         add("accounting", "Receivable/inventory growth gap", m.wc_rec_gap_last, m.wc_flag,
             f"> {M['working_capital']['gap_pp']:.0%} for {M['working_capital']['consecutive_years']} yrs")

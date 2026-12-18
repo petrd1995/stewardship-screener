@@ -1,8 +1,8 @@
-# Stewardship screener — Layer 1 configuration (US, v0)
+# Stewardship screener — Layer 1 configuration (US)
 # Every threshold, window and grouping lives here. Production values change at most
 # once a year with a logged reason (see the Screener design tab of the Stewardship doc).
-version: "0.3"
-reason: "2026-12-18: calibration questions 1-4 decided by Petr (owner FCF needs 5y AND 10y negative, utilities info only; ROIC bad-year count replaces std dev; SBC/FCF absolute floor; R&D cut rule = 2+ events OR one cut >20%). Ranking view added. 0.3: possible-cycle-peak marker (information only, all sectors)."
+version: "0.4"
+reason: "2026-12-18: calibration questions 1-4 decided by Petr (owner FCF needs 5y AND 10y negative, utilities info only; ROIC bad-year count replaces std dev; SBC/FCF absolute floor; R&D cut rule = 2+ events OR one cut >20%). Ranking view added. 0.3: possible-cycle-peak marker (information only, all sectors). 0.4 (spec v1.5, agreed with Petr): accruals use CFO minus capitalized dev/software, as cash conversion does."
 
 paths:                                  # relative to the repo folder
   data_dir: "data"
@@ -58,7 +58,7 @@ metrics:
     amber_if_below: 0.80                # (CFO - capitalized software) / net income
   accruals:
     window: 3
-    amber_if_sector_pct_above: 0.90     # (NI - CFO) / avg assets
+    amber_if_sector_pct_above: 0.90     # (NI - (CFO - capitalized dev/software)) / avg assets
   working_capital:
     gap_pp: 0.10                        # receivable or inventory growth minus revenue growth
     consecutive_years: 2
