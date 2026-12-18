@@ -1,0 +1,105 @@
+# Stewardship screener — Layer 1 configuration (US, v0)
+# Every threshold, window and grouping lives here. Production values change at most
+# once a year with a logged reason (see stewardship-screener-design.md).
+version: "0.3"
+reason: "2026-12-18: calibration questions 1-4 decided by Petr (owner FCF needs 5y AND 10y negative, utilities info only; ROIC bad-year count replaces std dev; SBC/FCF absolute floor; R&D cut rule = 2+ events OR one cut >20%). Ranking view added. 0.3: possible-cycle-peak marker (information only, all sectors)."
+
+sec:
+  user_agent: ""                        # set SEC_USER_AGENT="Name email" (SEC asks automated clients to identify themselves)
+
+universe:
+  source: "sp500"                       # data/constituents.csv (GICS sectors)
+  excluded_sectors: ["Financials", "Real Estate"]   # need their own module
+  point_in_time: true                   # use values as first reported (earliest filing per period)
+
+history:
+  max_years: 11                         # fiscal years loaded (10 changes + 1)
+  min_years_for_trend: 5
+
+defaults:
+  tax_rate: 0.21                        # used when effective rate is unusable
+  tax_rate_clip: [0.0, 0.35]
+
+metrics:
+  roic_level:
+    window: 10                          # years, median
+    cap: [-0.5, 1.0]                    # ROIC clipped to -50%..100% (tiny/negative capital makes it meaningless above)
+    amber_if_sector_pct_below: 0.25
+  roic_bad_years:
+    window: 10                          # years
+    hurdle: 0.08                        # ROIC below this counts as a bad year
+    amber_if_at_least: 5                # half the decade below the hurdle (3 flagged 44% of companies)
+    info_only_sectors: ["Utilities"]    # regulated returns sit near the cost of capital by design
+  piotroski:
+    amber_if_at_most: 3
+  owner_fcf_per_share_growth:
+    windows: [5, 10]                    # years
+    smoothing_years: 3                  # average of first/last 3 years to cut noise
+    amber_if_5y_below: 0.0              # amber only if the 10y figure is also below this (or missing)
+    info_only_sectors: ["Utilities"]    # capex structurally exceeds CFO
+  net_dilution:
+    window: 5
+    amber_if_sector_pct_above: 0.80     # only together with negative per-share value creation
+  sbc_burden:
+    window: 3
+    amber_if_sector_pct_above: 0.90     # on SBC / FCF
+    and_absolute_above: 0.20            # ...and SBC above 20% of FCF
+  cash_conversion:
+    window: 5
+    amber_if_below: 0.80                # (CFO - capitalized software) / net income
+  accruals:
+    window: 3
+    amber_if_sector_pct_above: 0.90     # (NI - CFO) / avg assets
+  working_capital:
+    gap_pp: 0.10                        # receivable or inventory growth minus revenue growth
+    consecutive_years: 2
+  dechow_f:
+    amber_if_at_least: 1.85
+    high_if_at_least: 2.45
+    unconditional_p: 0.0037
+    coef: {intercept: -7.893, rsst_acc: 0.790, ch_rec: 2.518, ch_inv: 1.191,
+           soft_assets: 1.979, ch_cs: 0.171, ch_roa: -0.932, issue: 1.029}
+  asset_growth:
+    window: 3
+    amber_if_sector_pct_above: 0.90     # and ROIC below sector median
+  underinvestment:
+    capex_to_da_below: 0.80
+    consecutive_years: 3
+    asset_heavy_sectors: ["Industrials", "Materials", "Energy", "Utilities", "Consumer Discretionary"]
+  rnd_downturn:
+    window: 10
+    cut_threshold: 0.10                 # a cut >10% in a revenue-down year counts as an event
+    amber_if_events_at_least: 2         # amber if 2+ events ...
+    amber_if_single_cut_above: 0.20     # ... OR any single cut >20% in a revenue-down year
+  cash_tax_gap:
+    window: 5
+    amber_if_gap_above: 0.10            # book ETR minus cash ETR, percentage points
+  cycle_peak:                           # information only: never amber, never changes eligibility or score
+    window: 10
+    cyclical_if_universe_pct_above: 0.67  # std dev of revenue growth OR of operating margin, top third of universe
+    downturn_revenue_drop: 0.05         # ...AND a real past downturn: a year with revenue down >= 5%
+                                        # (a margin-based test caught growth stories like Netflix; dropped)
+    recent_years: 3
+    margin_vs_median_at_least: 1.25     # recent 3-yr avg operating margin >= 1.25x its own 10-yr median
+    own_history_pct_at_least: 0.80      # and latest margin in the top 20% of its own 10-yr history
+
+ranking:
+  eligibility:
+    max_red: 0
+    max_amber: 1
+    max_grey_core: 2
+    core_metrics: ["ROIC median 10y", "Owner FCF/share growth 5y", "Cash conversion 5y",
+                   "Diluted shares CAGR 5y", "Piotroski F (0-9)", "Dechow F-score"]
+  min_metrics_per_pillar: 2
+  pillar_weights: {economics: 1.0, capital_allocation: 1.0, accounting: 1.0}
+  # metric -> +1 if higher is better, -1 if lower is better (sector percentile, flipped when -1)
+  pillar_metrics:
+    economics: {roic_median_10y: 1, roic_bad_years_10y: -1, piotroski: 1}
+    capital_allocation: {ofps_growth_10y: 1, ofps_growth_5y: 1, dilution_5y: -1, sbc_to_fcf: -1}
+    accounting: {cash_conversion_5y: 1, accruals_3y: -1, dechow_f: -1, cash_tax_gap_5y: -1}
+  score_caps: {cash_conversion_5y: 1.5}   # above this, no extra credit (often just depressed net income)
+  # metrics flagged "info only" for a sector are left out of that sector's score
+  info_only: {ofps_growth_5y: ["Utilities"], ofps_growth_10y: ["Utilities"], roic_bad_years_10y: ["Utilities"]}
+  top_n: 20
+  max_per_sector: 3
+  holdings: ["GOOGL", "AAPL", "MSFT", "UNH"]   # always listed with their rank
